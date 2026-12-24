@@ -4,13 +4,44 @@
   "type": "module",
   "dependencies": {
     "@cap-js/hana": "^3",
+    "@sap-cloud-sdk/http-client": "^3",
     "@sap/cds": "^10"
   },
   "devDependencies": {
-    "@cap-js/sqlite": "^3"
+    "@cap-js/sqlite": "^3",
+    "@sap/cds-dk": "^8"
   },
   "scripts": {
-    "start": "cds-serve"
+    "start": "cds-serve",
+    "dev": "cds watch"
+  },
+  "cds": {
+    "requires": {
+      "API_PURCHASE_ORDERS_2": {
+        "kind": "odata-v2",
+        "model": "srv/external/API_PURCHASE_ORDERS_2",
+        "[production]": {
+          "credentials": {
+            "destination": "S4HANA_SYSTEM",
+            "path": "/sap/opu/odata/sap/API_PURCHASE_ORDERS_2"
+          }
+        },
+        "[development]": {
+          "credentials": {
+            "url": "https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata/sap/API_PURCHASE_ORDERS_2",
+            "headers": {
+              "APIKey": "<YOUR_SAP_API_KEY_HERE>"
+            }
+          }
+        }
+      },
+      "db": {
+        "kind": "sqlite",
+        "[production]": {
+          "kind": "hana"
+        }
+      }
+    }
   },
   "private": true
 }
