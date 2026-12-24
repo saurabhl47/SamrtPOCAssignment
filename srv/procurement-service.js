@@ -4,16 +4,19 @@
  * Covers:
  *  1. CRUD on local entities (Suppliers, PurchaseOrders, PurchaseOrderItems)
  *  2. Read-only pass-through to S/4HANA OData V4
- *  3. syncFromS4   — pull PO headers + items from S/4HANA → upsert local
- *  4. approvePO    — approve a local PO
- *  5. rejectPO     — reject a local PO
- *  6. reviewPO     — mark a local PO under review
+ *  3. syncFromS4    — pull PO headers + items from S/4HANA → upsert local
+ *  4. approvePO     — approve a local PO
+ *  5. rejectPO      — reject a local PO
+ *  6. reviewPO      — mark a local PO under review
  *  7. getAIInsights — rule-based AI insight card (Joule stub)
  */
 
 import cds from '@sap/cds';
 
 const { uuid } = cds.utils;
+
+// DB-namespace entities (actual SQLite/HANA tables)
+const dbns = 'smart.procurement';
 
 export default class ProcurementService extends cds.ApplicationService {
 
@@ -22,8 +25,8 @@ export default class ProcurementService extends cds.ApplicationService {
         this._s4 = null;
 
         // ── S/4 pass-through reads ────────────────────────────────────────────
-        this.on('READ', 'S4PurchaseOrders',     req => this._s4Read('PurchaseOrder', req));
-        this.on('READ', 'S4PurchaseOrderItems', req => this._s4Read('PurchaseOrderItem', req));
+        this.on('READ', 'S4PurchaseOrders',     req => this._s4Read(req));
+        this.on('READ', 'S4PurchaseOrderItems', req => this._s4Read(req));
 
         // ── Validations ───────────────────────────────────────────────────────
         this.before(['CREATE', 'UPDATE'], 'PurchaseOrders',     this._validatePO.bind(this));
@@ -39,14 +42,14 @@ export default class ProcurementService extends cds.ApplicationService {
         await super.init();
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // ── Lazy S/4 service accessor ─────────────────────────────────────────────
 
     async _getS4() {
         if (!this._s4) this._s4 = await cds.connect.to('API_PURCHASE_ORDERS_2');
         return this._s4;
     }
 
-    async _s4Read(entity, req) {
+    async _s4Read(req) {
         const s4 = await this._getS4();
         return s4.run(req.query);
     }
@@ -55,15 +58,21 @@ export default class ProcurementService extends cds.ApplicationService {
 
     _validatePO(req) {
         const { poNumber, currency, totalAmount } = req.data;
-        if (!poNumber || !poNumber.trim())          req.error(400, 'PO Number is mandatory.');
-        if (currency && !/^[A-Z]{3}$/.test(currency)) req.error(400, `Currency must be 3-letter ISO code.`);
-        if (totalAmount !== undefined && totalAmount < 0) req.error(400, 'Total amount cannot be negative.');
+        if (!poNumber || !poNumber.trim())                    req.error(400, 'PO Number is mandatory.');
+        if (currency && !/^[A-Z]{3}$/.test(currency))        req.error(400, 'Currency must be a 3-letter ISO code.');
+        if (totalAmount !== undefined && totalAmount < 0)     req.error(400, 'Total amount cannot be negative.');
     }
 
     _validateItem(req) {
         const { quantity, netPrice } = req.data;
-        if (quantity  !== undefined && quantity  <= 0) req.error(400, 'Quantity must be > 0.');
-        if (netPrice  !== undefined && netPrice  <  0) req.error(400, 'Net price cannot be negative.');
+        if (quantity !== undefined && quantity <= 0)  req.error(400, 'Quantity must be greater than zero.');
+        if (netPrice !== undefined && netPrice < 0)   req.error(400, 'Net price cannot be negative.');
+    }
+
+    // ── Helper: get db-level entities ─────────────────────────────────────────
+
+    _dbEntities() {
+        return cds.entities(dbns);
     }
 
     // ── approvePO ─────────────────────────────────────────────────────────────
@@ -71,7 +80,7 @@ export default class ProcurementService extends cds.ApplicationService {
     async _approvePO(req) {
         const { poID, comment } = req.data;
         const db = await cds.connect.to('db');
-        const { PurchaseOrders } = this.entities;
+        const { PurchaseOrders } = this._dbEntities();
 
         const po = await db.run(SELECT.one.from(PurchaseOrders).where({ ID: poID }));
         if (!po) return req.error(404, `Purchase Order not found: ${poID}`);
@@ -98,7 +107,7 @@ export default class ProcurementService extends cds.ApplicationService {
     async _rejectPO(req) {
         const { poID, reason } = req.data;
         const db = await cds.connect.to('db');
-        const { PurchaseOrders } = this.entities;
+        const { PurchaseOrders } = this._dbEntities();
 
         const po = await db.run(SELECT.one.from(PurchaseOrders).where({ ID: poID }));
         if (!po) return req.error(404, `Purchase Order not found: ${poID}`);
@@ -121,7 +130,7 @@ export default class ProcurementService extends cds.ApplicationService {
     async _reviewPO(req) {
         const { poID, comment } = req.data;
         const db = await cds.connect.to('db');
-        const { PurchaseOrders } = this.entities;
+        const { PurchaseOrders } = this._dbEntities();
 
         const po = await db.run(SELECT.one.from(PurchaseOrders).where({ ID: poID }));
         if (!po) return req.error(404, `Purchase Order not found: ${poID}`);
@@ -144,24 +153,22 @@ export default class ProcurementService extends cds.ApplicationService {
     async _getAIInsights(req) {
         const { poID } = req.data;
         const db = await cds.connect.to('db');
-        const { PurchaseOrders, PurchaseOrderItems } = this.entities;
+        const { PurchaseOrders, PurchaseOrderItems } = this._dbEntities();
 
         const po = await db.run(SELECT.one.from(PurchaseOrders).where({ ID: poID }));
         if (!po) return req.error(404, `Purchase Order not found: ${poID}`);
 
         const items = await db.run(SELECT.from(PurchaseOrderItems).where({ purchaseOrder_ID: poID }));
 
-        // Rule-based insight engine (replace with Joule/AI API call when available)
-        let riskLevel = 'Low';
-        let recommendation = 'Proceed with approval.';
-        let insights = '';
+        // Rule-based insight engine (replace with Joule / AI API call when available)
+        let riskLevel       = 'Low';
+        let recommendation  = 'Proceed with approval.';
         let suggestedAction = 'Approve';
 
-        const today = new Date();
-        const delivery = po.deliveryDate ? new Date(po.deliveryDate) : null;
-        const daysToDelivery = delivery ? Math.ceil((delivery - today) / 86400000) : null;
+        const today        = new Date();
+        const delivery     = po.deliveryDate ? new Date(po.deliveryDate) : null;
+        const daysToDeliv  = delivery ? Math.ceil((delivery - today) / 86400000) : null;
 
-        // Risk: high value
         if (po.totalAmount > 50000) {
             riskLevel = 'High';
             recommendation = 'Escalate to senior management for approval.';
@@ -172,25 +179,23 @@ export default class ProcurementService extends cds.ApplicationService {
             suggestedAction = 'Review';
         }
 
-        // Risk: near expiry
-        if (daysToDelivery !== null && daysToDelivery < 7) {
+        if (daysToDeliv !== null && daysToDeliv < 7) {
             riskLevel = riskLevel === 'Low' ? 'Medium' : 'High';
-            recommendation = 'Urgent: delivery date is within 7 days. Expedite approval.';
+            recommendation = `Urgent: delivery in ${daysToDeliv} day(s). Expedite approval.`;
             suggestedAction = 'Approve';
         }
 
-        // Risk: already rejected/approved
         if (po.approvalStatus === 'Rejected') {
             riskLevel = 'High';
             recommendation = 'PO has been rejected. Review rejection reason before resubmitting.';
             suggestedAction = 'Review';
         }
 
-        insights = [
+        const insights = [
             `PO ${po.poNumber} has ${items.length} line item(s).`,
             `Total value: ${po.currency} ${(po.totalAmount || 0).toLocaleString()}.`,
-            daysToDelivery !== null
-                ? `Delivery in ${daysToDelivery} day(s) (${po.deliveryDate}).`
+            daysToDeliv !== null
+                ? `Delivery in ${daysToDeliv} day(s) (${po.deliveryDate}).`
                 : 'No delivery date set.',
             `Current status: ${po.approvalStatus || 'Pending'}.`
         ].join(' ');
@@ -208,18 +213,18 @@ export default class ProcurementService extends cds.ApplicationService {
         try {
             s4 = await this._getS4();
         } catch (err) {
-            summary.errors = 1;
-            summary.message = `Cannot connect to S/4HANA: ${err.message}. Check credentials in .env or package.json.`;
+            summary.errors  = 1;
+            summary.message = `Cannot connect to S/4HANA: ${err.message}. Set APIKey in .cdsrc-private.json.`;
             return summary;
         }
 
+        // Fetch PO headers
         const { PurchaseOrder: S4PO, PurchaseOrderItem: S4Item } = s4.entities;
 
-        // Fetch PO headers
         let poQuery = SELECT.from(S4PO)
-            .columns('PurchaseOrder','CompanyCode','Supplier','PurchaseOrderDate',
-                     'ValidityStartDate','ValidityEndDate','DocumentCurrency',
-                     'PurchaseOrderStatus','OverallSDProcessStatus')
+            .columns('PurchaseOrder', 'CompanyCode', 'Supplier', 'PurchaseOrderDate',
+                     'ValidityStartDate', 'ValidityEndDate', 'DocumentCurrency',
+                     'PurchaseOrderStatus', 'OverallSDProcessStatus')
             .limit(maxRecords);
 
         if (companyCode) poQuery = poQuery.where({ CompanyCode: companyCode });
@@ -228,7 +233,7 @@ export default class ProcurementService extends cds.ApplicationService {
         try {
             s4POs = await s4.run(poQuery);
         } catch (err) {
-            summary.errors = 1;
+            summary.errors  = 1;
             summary.message = `Failed to read from S/4HANA: ${err.message}`;
             return summary;
         }
@@ -244,9 +249,9 @@ export default class ProcurementService extends cds.ApplicationService {
         try {
             s4Items = await s4.run(
                 SELECT.from(S4Item)
-                    .columns('PurchaseOrder','PurchaseOrderItem','Material',
-                             'PurchaseOrderItemText','OrderQuantity','OrderQuantityUnit',
-                             'NetPriceAmount','NetPriceCurrency')
+                    .columns('PurchaseOrder', 'PurchaseOrderItem', 'Material',
+                             'PurchaseOrderItemText', 'OrderQuantity', 'OrderQuantityUnit',
+                             'NetPriceAmount', 'NetPriceCurrency')
                     .where({ PurchaseOrder: { in: poNumbers } })
             );
         } catch (err) {
@@ -254,7 +259,7 @@ export default class ProcurementService extends cds.ApplicationService {
         }
 
         const db = await cds.connect.to('db');
-        const { Suppliers, PurchaseOrders, PurchaseOrderItems } = this.entities;
+        const { Suppliers, PurchaseOrders, PurchaseOrderItems } = this._dbEntities();
 
         // Resolve suppliers
         const supplierMap = {};
@@ -265,7 +270,10 @@ export default class ProcurementService extends cds.ApplicationService {
                 supplierMap[code] = existing.ID;
             } else {
                 const newID = uuid();
-                await db.run(INSERT.into(Suppliers).entries({ ID: newID, supplierCode: code, supplierName: `Supplier ${code}`, country: 'Unknown' }));
+                await db.run(INSERT.into(Suppliers).entries({
+                    ID: newID, supplierCode: code,
+                    supplierName: `Supplier ${code}`, country: 'Unknown'
+                }));
                 supplierMap[code] = newID;
                 summary.suppliersMapped++;
             }
@@ -307,7 +315,10 @@ export default class ProcurementService extends cds.ApplicationService {
                 for (const item of (itemsByPO[s4po.PurchaseOrder] || [])) {
                     try {
                         const itemNum = parseInt(item.PurchaseOrderItem, 10);
-                        const existingItem = await db.run(SELECT.one.from(PurchaseOrderItems).where({ purchaseOrder_ID: poID, itemNumber: itemNum }));
+                        const existingItem = await db.run(
+                            SELECT.one.from(PurchaseOrderItems)
+                                .where({ purchaseOrder_ID: poID, itemNumber: itemNum })
+                        );
                         const itemData = {
                             purchaseOrder_ID: poID,
                             itemNumber:  itemNum,
@@ -337,6 +348,8 @@ export default class ProcurementService extends cds.ApplicationService {
         return summary;
     }
 }
+
+// ── Status mapping helpers ────────────────────────────────────────────────────
 
 function _mapPOStatus(s) {
     return ({ ' ': 'Open', 'A': 'Open', 'B': 'Blocked', 'Z': 'Closed' })[s] ?? 'Unknown';

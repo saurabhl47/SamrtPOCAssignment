@@ -4,16 +4,16 @@
   "type": "module",
   "dependencies": {
     "@cap-js/hana": "^3",
-    "@sap-cloud-sdk/http-client": "^3",
     "@sap/cds": "^10"
   },
   "devDependencies": {
     "@cap-js/sqlite": "^3",
-    "@sap/cds-dk": "^8"
+    "@sap/cds-dk": "^10"
   },
   "scripts": {
     "start": "cds-serve",
-    "dev": "cds watch"
+    "dev": "cds watch",
+    "deploy:sqlite": "cds deploy --to sqlite:db.sqlite"
   },
   "cds": {
     "requires": {
@@ -37,10 +37,14 @@
       },
       "db": {
         "kind": "sqlite",
+        "credentials": { "url": "db.sqlite" },
         "[production]": {
           "kind": "hana"
         }
       }
+    },
+    "sql": {
+      "native_hana_associations": false
     }
   },
   "private": true

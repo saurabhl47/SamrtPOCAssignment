@@ -1,0 +1,22 @@
+{
+  "requires": {
+    "db": {
+      "kind": "sqlite",
+      "credentials": { "url": "db.sqlite" }
+    }
+  },
+  "build": {
+    "tasks": [
+      { "use": "hana", "for": "hana" },
+      { "use": "node-cf" }
+    ]
+  },
+  "[development]": {
+    "requires": {
+      "db": {
+        "kind": "sqlite",
+        "credentials": { "url": "db.sqlite" }
+      }
+    }
+  }
+}
