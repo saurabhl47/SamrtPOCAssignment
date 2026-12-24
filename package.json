@@ -18,19 +18,19 @@
   "cds": {
     "requires": {
       "API_PURCHASE_ORDERS_2": {
-        "kind": "odata-v2",
+        "kind": "odata-v4",
         "model": "srv/external/API_PURCHASE_ORDERS_2",
         "[production]": {
           "credentials": {
             "destination": "S4HANA_SYSTEM",
-            "path": "/sap/opu/odata/sap/API_PURCHASE_ORDERS_2"
+            "path": "/sap/opu/odata4/sap/api_purchase_orders_2/srvd_a2x/sap/api_purchase_orders_2/0001"
           }
         },
         "[development]": {
           "credentials": {
-            "url": "https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata/sap/API_PURCHASE_ORDERS_2",
+            "url": "https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata4/sap/api_purchase_orders_2/srvd_a2x/sap/api_purchase_orders_2/0001",
             "headers": {
-              "APIKey": "<YOUR_SAP_API_KEY_HERE>"
+              "APIKey": "<YOUR_SAP_API_BUSINESS_HUB_KEY_HERE>"
             }
           }
         }

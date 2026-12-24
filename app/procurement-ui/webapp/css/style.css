@@ -1,0 +1,72 @@
+/* ── PO Cards ─────────────────────────────────────────────────────────────── */
+
+.poCard {
+    border-radius: 0.75rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.poCard:hover {
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    transform: translateY(-2px);
+}
+
+.aiPoCard {
+    border-radius: 0.75rem;
+    border-left: 4px solid #0070F2;
+    box-shadow: 0 2px 8px rgba(0, 112, 242, 0.15);
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.aiPoCard:hover {
+    box-shadow: 0 6px 20px rgba(0, 112, 242, 0.25);
+    transform: translateY(-2px);
+}
+
+/* ── Chat ─────────────────────────────────────────────────────────────────── */
+
+.chatContainer {
+    background: #F5F6FA;
+    border-radius: 0.5rem;
+    padding: 0.5rem;
+}
+
+.chatBubbleUser {
+    background: #E8F3FF;
+    border-radius: 1rem 1rem 0.25rem 1rem;
+    padding: 0.6rem 0.9rem;
+    margin: 0.3rem 0.5rem 0.3rem 3rem;
+    max-width: 80%;
+    align-self: flex-end;
+}
+
+.chatBubbleAI {
+    background: #FFFFFF;
+    border-radius: 1rem 1rem 1rem 0.25rem;
+    padding: 0.6rem 0.9rem;
+    margin: 0.3rem 3rem 0.3rem 0.5rem;
+    max-width: 80%;
+    border: 1px solid #E0E0E0;
+}
+
+.chatText {
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.chatTime {
+    font-size: 0.7rem;
+    color: #8F9BB3;
+    margin-top: 0.2rem;
+}
+
+.chatIcon {
+    font-size: 1.1rem;
+    margin-top: 0.1rem;
+}
+
+/* ── Misc ─────────────────────────────────────────────────────────────────── */
+
+.sapUiMediumMarginTop {
+    margin-top: 1rem;
+}

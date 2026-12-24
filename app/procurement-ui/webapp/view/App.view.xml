@@ -1,0 +1,11 @@
+<mvc:View
+    controllerName="smart.procurement.ui.controller.App"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    displayBlock="true">
+
+    <Shell>
+        <App id="appNav" />
+    </Shell>
+
+</mvc:View>

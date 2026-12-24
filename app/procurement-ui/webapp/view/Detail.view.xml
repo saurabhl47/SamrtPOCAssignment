@@ -1,0 +1,214 @@
+<mvc:View
+    controllerName="smart.procurement.ui.controller.Detail"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:f="sap.f"
+    xmlns:l="sap.ui.layout"
+    xmlns:form="sap.ui.layout.form"
+    xmlns:uxap="sap.uxap"
+    xmlns:core="sap.ui.core"
+    displayBlock="true">
+
+    <uxap:ObjectPageLayout id="detailPage"
+                           showTitleInHeaderContent="true"
+                           alwaysShowContentHeader="false">
+
+        <!-- ── Object Page Header ─────────────────────────────────────────── -->
+        <uxap:headerTitle>
+            <uxap:ObjectPageDynamicHeaderTitle>
+                <uxap:expandedHeading>
+                    <Title id="poTitle" text="{poNumber}" wrapping="true" />
+                </uxap:expandedHeading>
+                <uxap:snappedHeading>
+                    <Title text="{poNumber}" />
+                </uxap:snappedHeading>
+                <uxap:expandedContent>
+                    <ObjectStatus text="{approvalStatus}"
+                                  state="{= ${approvalStatus} === 'Approved' ? 'Success' :
+                                             ${approvalStatus} === 'Rejected' ? 'Error'   :
+                                             ${approvalStatus} === 'Under Review' ? 'Warning' : 'None'}"
+                                  icon="{= ${approvalStatus} === 'Approved' ? 'sap-icon://accept' :
+                                            ${approvalStatus} === 'Rejected' ? 'sap-icon://decline' : 'sap-icon://status-in-process'}" />
+                </uxap:expandedContent>
+                <uxap:actions>
+                    <Button text="Approve"
+                            type="Accept"
+                            icon="sap-icon://accept"
+                            press=".onApprove"
+                            visible="{= ${approvalStatus} !== 'Approved'}" />
+                    <Button text="Reject"
+                            type="Reject"
+                            icon="sap-icon://decline"
+                            press=".onReject"
+                            visible="{= ${approvalStatus} !== 'Rejected'}" />
+                    <Button text="Review"
+                            icon="sap-icon://review"
+                            press=".onReview" />
+                    <Button text="🤖 AI Insights"
+                            icon="sap-icon://lightbulb"
+                            press=".onGetInsights" />
+                    <Button text="Back"
+                            icon="sap-icon://nav-back"
+                            press=".onNavBack" />
+                </uxap:actions>
+            </uxap:ObjectPageDynamicHeaderTitle>
+        </uxap:headerTitle>
+
+        <uxap:headerContent>
+            <l:HorizontalLayout>
+                <ObjectAttribute title="Supplier"   text="{supplier/supplierName}" />
+                <ObjectAttribute title="Company"    text="{companyCode}"           class="sapUiLargeMarginBegin" />
+                <ObjectAttribute title="Currency"   text="{currency}"              class="sapUiLargeMarginBegin" />
+                <ObjectAttribute title="Total"      text="{= ${currency} + ' ' + (${totalAmount} || 0)}"
+                                                                                   class="sapUiLargeMarginBegin" />
+                <ObjectAttribute title="Doc Date"   text="{documentDate}"          class="sapUiLargeMarginBegin" />
+                <ObjectAttribute title="Delivery"   text="{deliveryDate}"          class="sapUiLargeMarginBegin" />
+                <ObjectAttribute title="Valid Until" text="{validityDate}"         class="sapUiLargeMarginBegin" />
+            </l:HorizontalLayout>
+        </uxap:headerContent>
+
+        <!-- ── Sections ───────────────────────────────────────────────────── -->
+        <uxap:sections>
+
+            <!-- PO Header Details -->
+            <uxap:ObjectPageSection title="Purchase Order Details">
+                <uxap:subSections>
+                    <uxap:ObjectPageSubSection>
+                        <form:SimpleForm editable="false" layout="ResponsiveGridLayout"
+                                         labelSpanXL="3" labelSpanL="3" labelSpanM="4" labelSpanS="12"
+                                         emptySpanXL="4" emptySpanL="4" emptySpanM="4">
+                            <form:content>
+                                <Label text="PO Number" />       <Text text="{poNumber}" />
+                                <Label text="Company Code" />    <Text text="{companyCode}" />
+                                <Label text="Supplier" />        <Text text="{supplier/supplierName}" />
+                                <Label text="Supplier Code" />   <Text text="{supplier/supplierCode}" />
+                                <Label text="Country" />         <Text text="{supplier/country}" />
+                                <Label text="Document Date" />   <Text text="{documentDate}" />
+                                <Label text="Delivery Date" />   <Text text="{deliveryDate}" />
+                                <Label text="Validity Date" />   <Text text="{validityDate}" />
+                                <Label text="Currency" />        <Text text="{currency}" />
+                                <Label text="Total Amount" />
+                                <ObjectNumber number="{totalAmount}" unit="{currency}"
+                                              state="{= ${totalAmount} > 50000 ? 'Error' :
+                                                         ${totalAmount} > 20000 ? 'Warning' : 'Success'}" />
+                                <Label text="Status" />
+                                <ObjectStatus text="{status}"
+                                              state="{= ${status} === 'Open' ? 'Information' :
+                                                         ${status} === 'Approved' ? 'Success'  :
+                                                         ${status} === 'Rejected' ? 'Error'    : 'Warning'}" />
+                                <Label text="Approval Status" />
+                                <ObjectStatus text="{approvalStatus}"
+                                              state="{= ${approvalStatus} === 'Approved' ? 'Success' :
+                                                         ${approvalStatus} === 'Rejected' ? 'Error'   :
+                                                         ${approvalStatus} === 'Under Review' ? 'Warning' : 'None'}" />
+                            </form:content>
+                        </form:SimpleForm>
+                    </uxap:ObjectPageSubSection>
+                </uxap:subSections>
+            </uxap:ObjectPageSection>
+
+            <!-- PO Items -->
+            <uxap:ObjectPageSection title="Line Items">
+                <uxap:subSections>
+                    <uxap:ObjectPageSubSection>
+                        <Table id="itemsTable"
+                               items="{items}"
+                               noDataText="No items found for this purchase order."
+                               growing="true"
+                               growingThreshold="10">
+                            <columns>
+                                <Column><Text text="Item #" /></Column>
+                                <Column><Text text="Material" /></Column>
+                                <Column><Text text="Description" /></Column>
+                                <Column hAlign="Right"><Text text="Quantity" /></Column>
+                                <Column><Text text="Unit" /></Column>
+                                <Column hAlign="Right"><Text text="Net Price" /></Column>
+                                <Column><Text text="Currency" /></Column>
+                            </columns>
+                            <items>
+                                <ColumnListItem>
+                                    <cells>
+                                        <Text text="{itemNumber}" />
+                                        <Text text="{material}" />
+                                        <Text text="{description}" />
+                                        <ObjectNumber number="{quantity}" />
+                                        <Text text="{unit}" />
+                                        <ObjectNumber number="{netPrice}"
+                                                      state="{= ${netPrice} > 10000 ? 'Warning' : 'Success'}" />
+                                        <Text text="{currency}" />
+                                    </cells>
+                                </ColumnListItem>
+                            </items>
+                        </Table>
+                    </uxap:ObjectPageSubSection>
+                </uxap:subSections>
+            </uxap:ObjectPageSection>
+
+            <!-- AI Insights Section -->
+            <uxap:ObjectPageSection id="aiSection" title="🤖 AI Insights" visible="false">
+                <uxap:subSections>
+                    <uxap:ObjectPageSubSection>
+                        <VBox class="sapUiMediumMargin">
+                            <f:Card class="sapUiMediumMarginBottom" width="40rem">
+                                <f:Card.header>
+                                    <f:cards:Header title="Risk Assessment"
+                                                    subtitle="AI-powered analysis"
+                                                    iconSrc="sap-icon://lightbulb" />
+                                </f:Card.header>
+                                <f:Card.content>
+                                    <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginBottom">
+                                        <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                            <Label text="Risk Level" design="Bold" />
+                                            <ObjectStatus id="detailRiskStatus" text="" state="None" />
+                                        </HBox>
+                                        <Label text="Insights" design="Bold" class="sapUiSmallMarginTop" />
+                                        <Text id="detailInsightText" text="" wrapping="true" />
+                                        <Label text="Recommendation" design="Bold" class="sapUiSmallMarginTop" />
+                                        <Text id="detailRecommendation" text="" wrapping="true" />
+                                        <HBox class="sapUiSmallMarginTop">
+                                            <Button id="detailInsightActionBtn" text="" type="Emphasized" press=".onInsightAction" />
+                                        </HBox>
+                                    </VBox>
+                                </f:Card.content>
+                            </f:Card>
+                        </VBox>
+                    </uxap:ObjectPageSubSection>
+                </uxap:subSections>
+            </uxap:ObjectPageSection>
+
+        </uxap:sections>
+    </uxap:ObjectPageLayout>
+
+    <!-- Approve Dialog -->
+    <Dialog id="approveDialog" title="Approve Purchase Order" type="Message">
+        <content>
+            <VBox class="sapUiSmallMargin">
+                <Label text="Comment (optional)" />
+                <TextArea id="approveComment" rows="3" width="20rem" placeholder="Add approval comment..." />
+            </VBox>
+        </content>
+        <beginButton>
+            <Button text="Confirm Approval" type="Accept" press=".onConfirmApprove" />
+        </beginButton>
+        <endButton>
+            <Button text="Cancel" press=".onDialogClose" />
+        </endButton>
+    </Dialog>
+
+    <!-- Reject Dialog -->
+    <Dialog id="rejectDialog" title="Reject Purchase Order" type="Message" state="Error">
+        <content>
+            <VBox class="sapUiSmallMargin">
+                <Label text="Rejection Reason" />
+                <TextArea id="rejectReason" rows="3" width="20rem" placeholder="Enter reason for rejection..." />
+            </VBox>
+        </content>
+        <beginButton>
+            <Button text="Confirm Rejection" type="Reject" press=".onConfirmReject" />
+        </beginButton>
+        <endButton>
+            <Button text="Cancel" press=".onDialogClose" />
+        </endButton>
+    </Dialog>
+
+</mvc:View>

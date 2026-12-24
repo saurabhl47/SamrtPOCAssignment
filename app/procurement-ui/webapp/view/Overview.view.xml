@@ -1,0 +1,448 @@
+<mvc:View
+    controllerName="smart.procurement.ui.controller.Overview"
+    xmlns:mvc="sap.ui.core.mvc"
+    xmlns="sap.m"
+    xmlns:f="sap.f"
+    xmlns:card="sap.f.cards"
+    xmlns:l="sap.ui.layout"
+    xmlns:core="sap.ui.core"
+    displayBlock="true">
+
+    <Page id="overviewPage" title="Smart Procurement — PO Intelligence" showHeader="true">
+
+        <customHeader>
+            <Bar>
+                <contentLeft>
+                    <Title text="🛒 Smart Procurement" level="H4" />
+                </contentLeft>
+                <contentRight>
+                    <Button icon="sap-icon://synchronize"
+                            text="Sync from S/4HANA"
+                            type="Emphasized"
+                            press=".onSyncFromS4" />
+                    <Button icon="sap-icon://add"
+                            text="New PO"
+                            press=".onCreatePO" />
+                </contentRight>
+            </Bar>
+        </customHeader>
+
+        <content>
+            <l:VerticalLayout width="100%" class="sapUiMediumMarginTop">
+
+                <!-- ── Filters ─────────────────────────────────────────── -->
+                <Panel headerText="Filters" expandable="true" expanded="false" class="sapUiSmallMarginBeginEnd">
+                    <l:HorizontalLayout>
+                        <SearchField id="searchField"
+                                     placeholder="Search PO Number / Supplier..."
+                                     width="20rem"
+                                     search=".onSearch"
+                                     class="sapUiSmallMarginEnd" />
+                        <Select id="statusFilter"
+                                change=".onStatusFilter"
+                                class="sapUiSmallMarginEnd">
+                            <core:Item key="" text="All Statuses" />
+                            <core:Item key="Open" text="Open" />
+                            <core:Item key="Approved" text="Approved" />
+                            <core:Item key="Rejected" text="Rejected" />
+                            <core:Item key="In Review" text="In Review" />
+                            <core:Item key="Closed" text="Closed" />
+                        </Select>
+                        <Button text="Clear" press=".onClearFilters" />
+                    </l:HorizontalLayout>
+                </Panel>
+
+                <!-- ── PO Cards Grid ──────────────────────────────────── -->
+                <Panel id="poCardsPanel" headerText="Purchase Orders" class="sapUiSmallMarginBeginEnd">
+                    <headerToolbar>
+                        <Toolbar>
+                            <Title text="Purchase Orders" level="H5" />
+                            <ToolbarSpacer />
+                            <Text id="poCountText" text="" class="sapUiSmallMarginEnd" />
+                            <SegmentedButton id="viewToggle" selectionChange=".onViewToggle">
+                                <items>
+                                    <SegmentedButtonItem icon="sap-icon://grid" key="card" />
+                                    <SegmentedButtonItem icon="sap-icon://table-view" key="table" />
+                                </items>
+                            </SegmentedButton>
+                        </Toolbar>
+                    </headerToolbar>
+
+                    <!-- Card Grid View -->
+                    <f:GridList id="poCardGrid"
+                                items="{/PurchaseOrders}"
+                                growing="true"
+                                growingThreshold="6"
+                                noDataText="No Purchase Orders found. Use Sync to load from S/4HANA.">
+                        <f:GridList.customLayout>
+                            <f:GridBoxLayout boxWidth="22rem" />
+                        </f:GridList.customLayout>
+                        <f:GridListItem>
+                            <f:Card class="sapUiSmallMargin poCard">
+                                <f:Card.header>
+                                    <card:Header
+                                        title="{poNumber}"
+                                        subtitle="{= ${supplier/supplierName} ? ${supplier/supplierName} : 'No Supplier'}"
+                                        statusText="{approvalStatus}"
+                                        statusState="{= ${approvalStatus} === 'Approved' ? 'Success' :
+                                                        ${approvalStatus} === 'Rejected' ? 'Error'   :
+                                                        ${approvalStatus} === 'Under Review' ? 'Warning' : 'None'}"
+                                        iconSrc="sap-icon://cart-approval">
+                                        <card:Header.toolbar>
+                                            <Toolbar height="auto">
+                                                <ToolbarSpacer />
+                                                <MenuButton icon="sap-icon://overflow"
+                                                            type="Transparent"
+                                                            tooltip="Actions"
+                                                            menuPosition="BeginBottom">
+                                                    <menu>
+                                                        <Menu itemSelected=".onMenuAction">
+                                                            <MenuItem icon="sap-icon://accept"
+                                                                      text="Approve"
+                                                                      key="approve"
+                                                                      customData:key="{ID}" />
+                                                            <MenuItem icon="sap-icon://decline"
+                                                                      text="Reject"
+                                                                      key="reject"
+                                                                      customData:key="{ID}" />
+                                                            <MenuItem icon="sap-icon://review"
+                                                                      text="Send for Review"
+                                                                      key="review"
+                                                                      customData:key="{ID}" />
+                                                            <MenuItem icon="sap-icon://detail-view"
+                                                                      text="View Details"
+                                                                      key="detail"
+                                                                      customData:key="{ID}" />
+                                                            <MenuItem icon="sap-icon://lightbulb"
+                                                                      text="AI Insights"
+                                                                      key="insights"
+                                                                      customData:key="{ID}" />
+                                                        </Menu>
+                                                    </menu>
+                                                </MenuButton>
+                                            </Toolbar>
+                                        </card:Header.toolbar>
+                                    </card:Header>
+                                </f:Card.header>
+                                <f:Card.content>
+                                    <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginBottom">
+                                        <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                            <Label text="Company Code" design="Bold" />
+                                            <Text text="{companyCode}" />
+                                        </HBox>
+                                        <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                            <Label text="Currency" design="Bold" />
+                                            <Text text="{currency}" />
+                                        </HBox>
+                                        <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                            <Label text="Total Amount" design="Bold" />
+                                            <ObjectNumber
+                                                number="{totalAmount}"
+                                                unit="{currency}"
+                                                state="{= ${totalAmount} > 50000 ? 'Error' :
+                                                           ${totalAmount} > 20000 ? 'Warning' : 'Success'}" />
+                                        </HBox>
+                                        <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                            <Label text="Delivery Date" design="Bold" />
+                                            <Text text="{deliveryDate}" />
+                                        </HBox>
+                                        <HBox justifyContent="SpaceBetween">
+                                            <Label text="Status" design="Bold" />
+                                            <ObjectStatus
+                                                text="{status}"
+                                                state="{= ${status} === 'Open' ? 'Information' :
+                                                           ${status} === 'Approved' ? 'Success'  :
+                                                           ${status} === 'Rejected' ? 'Error'    :
+                                                           ${status} === 'Closed'   ? 'None'     : 'Warning'}" />
+                                        </HBox>
+                                    </VBox>
+                                </f:Card.content>
+                                <f:Card.footer>
+                                    <HBox justifyContent="End" class="sapUiSmallMarginBeginEnd sapUiTinyMarginBottom">
+                                        <Button text="Approve"
+                                                type="Accept"
+                                                icon="sap-icon://accept"
+                                                press=".onApproveDirect"
+                                                customData:poID="{ID}"
+                                                class="sapUiTinyMarginEnd"
+                                                visible="{= ${approvalStatus} !== 'Approved'}" />
+                                        <Button text="Reject"
+                                                type="Reject"
+                                                icon="sap-icon://decline"
+                                                press=".onRejectDirect"
+                                                customData:poID="{ID}"
+                                                class="sapUiTinyMarginEnd"
+                                                visible="{= ${approvalStatus} !== 'Rejected'}" />
+                                        <Button text="Details"
+                                                icon="sap-icon://detail-view"
+                                                press=".onViewDetails"
+                                                customData:poID="{ID}" />
+                                    </HBox>
+                                </f:Card.footer>
+                            </f:Card>
+                        </f:GridListItem>
+                    </f:GridList>
+
+                    <!-- Table View (hidden by default) -->
+                    <Table id="poTable"
+                           visible="false"
+                           items="{/PurchaseOrders}"
+                           growing="true"
+                           growingThreshold="10">
+                        <columns>
+                            <Column><Text text="PO Number" /></Column>
+                            <Column><Text text="Supplier" /></Column>
+                            <Column><Text text="Company Code" /></Column>
+                            <Column><Text text="Delivery Date" /></Column>
+                            <Column><Text text="Amount" /></Column>
+                            <Column><Text text="Status" /></Column>
+                            <Column><Text text="Actions" /></Column>
+                        </columns>
+                        <items>
+                            <ColumnListItem press=".onTableRowPress" type="Navigation">
+                                <cells>
+                                    <Text text="{poNumber}" />
+                                    <Text text="{supplier/supplierName}" />
+                                    <Text text="{companyCode}" />
+                                    <Text text="{deliveryDate}" />
+                                    <ObjectNumber number="{totalAmount}" unit="{currency}" />
+                                    <ObjectStatus text="{approvalStatus}"
+                                                  state="{= ${approvalStatus} === 'Approved' ? 'Success' :
+                                                             ${approvalStatus} === 'Rejected' ? 'Error'   : 'Warning'}" />
+                                    <HBox>
+                                        <Button icon="sap-icon://accept" type="Accept"
+                                                press=".onApproveDirect" customData:poID="{ID}"
+                                                tooltip="Approve" class="sapUiTinyMarginEnd"
+                                                visible="{= ${approvalStatus} !== 'Approved'}" />
+                                        <Button icon="sap-icon://decline" type="Reject"
+                                                press=".onRejectDirect" customData:poID="{ID}"
+                                                tooltip="Reject" />
+                                    </HBox>
+                                </cells>
+                            </ColumnListItem>
+                        </items>
+                    </Table>
+                </Panel>
+
+                <!-- ── AI Assistant Panel ─────────────────────────────── -->
+                <Panel headerText="🤖 AI Purchase Order Assistant"
+                       expandable="true"
+                       expanded="true"
+                       class="sapUiSmallMarginBeginEnd sapUiMediumMarginBottom"
+                       id="aiPanel">
+                    <VBox>
+                        <!-- Chat messages area -->
+                        <ScrollContainer id="chatScroll"
+                                         height="20rem"
+                                         vertical="true"
+                                         horizontal="false"
+                                         class="chatContainer">
+                            <List id="chatList"
+                                  items="{ai>/messages}"
+                                  showSeparators="None">
+                                <CustomListItem>
+                                    <VBox class="{= ${ai>role} === 'user' ? 'chatBubbleUser' : 'chatBubbleAI'}">
+                                        <HBox alignItems="Start">
+                                            <core:Icon src="{= ${ai>role} === 'user' ? 'sap-icon://person-placeholder' : 'sap-icon://ai'}"
+                                                       class="sapUiSmallMarginEnd chatIcon" />
+                                            <VBox>
+                                                <Text text="{ai>text}" wrapping="true" class="chatText" />
+                                                <Text text="{ai>time}" class="chatTime" />
+                                            </VBox>
+                                        </HBox>
+                                    </VBox>
+                                </CustomListItem>
+                            </List>
+                        </ScrollContainer>
+
+                        <!-- AI-generated PO cards -->
+                        <Panel id="aiCardsPanel"
+                               visible="{= ${ai>/cards}.length > 0}"
+                               class="sapUiTinyMarginTop">
+                            <headerToolbar>
+                                <Toolbar>
+                                    <Title text="Matching Purchase Orders" level="H6" />
+                                    <ToolbarSpacer />
+                                    <Text text="{= ${ai>/totalCards} + ' total'}" />
+                                </Toolbar>
+                            </headerToolbar>
+                            <f:GridList id="aiCardGrid"
+                                        items="{ai>/cards}"
+                                        noDataText="No matching POs">
+                                <f:GridList.customLayout>
+                                    <f:GridBoxLayout boxWidth="22rem" />
+                                </f:GridList.customLayout>
+                                <f:GridListItem>
+                                    <f:Card class="sapUiSmallMargin aiPoCard">
+                                        <f:Card.header>
+                                            <card:Header
+                                                title="{ai>poNumber}"
+                                                subtitle="{ai>supplierName}"
+                                                statusText="{ai>approvalStatus}"
+                                                statusState="{ai>statusState}"
+                                                iconSrc="{ai>riskIcon}">
+                                            </card:Header>
+                                        </f:Card.header>
+                                        <f:Card.content>
+                                            <VBox class="sapUiSmallMarginBeginEnd sapUiSmallMarginBottom">
+                                                <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                                    <Label text="Amount" design="Bold" />
+                                                    <ObjectNumber number="{ai>totalAmount}" unit="{ai>currency}"
+                                                                  state="{ai>amountState}" />
+                                                </HBox>
+                                                <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                                    <Label text="Delivery" design="Bold" />
+                                                    <Text text="{ai>deliveryDate}" />
+                                                </HBox>
+                                                <HBox justifyContent="SpaceBetween" class="sapUiTinyMarginBottom">
+                                                    <Label text="Risk" design="Bold" />
+                                                    <ObjectStatus text="{ai>riskLevel}"
+                                                                  state="{= ${ai>riskLevel} === 'High' ? 'Error' :
+                                                                             ${ai>riskLevel} === 'Medium' ? 'Warning' : 'Success'}" />
+                                                </HBox>
+                                                <HBox class="sapUiTinyMarginTop">
+                                                    <core:Icon src="sap-icon://lightbulb"
+                                                               color="Accent6"
+                                                               class="sapUiTinyMarginEnd" />
+                                                    <Text text="{ai>recommendation}" wrapping="true" />
+                                                </HBox>
+                                            </VBox>
+                                        </f:Card.content>
+                                        <f:Card.footer>
+                                            <HBox justifyContent="End"
+                                                  class="sapUiSmallMarginBeginEnd sapUiTinyMarginBottom">
+                                                <Button text="Approve"
+                                                        type="Accept"
+                                                        icon="sap-icon://accept"
+                                                        press=".onAICardApprove"
+                                                        customData:poID="{ai>ID}"
+                                                        class="sapUiTinyMarginEnd"
+                                                        visible="{= ${ai>approvalStatus} !== 'Approved'}" />
+                                                <Button text="Reject"
+                                                        type="Reject"
+                                                        icon="sap-icon://decline"
+                                                        press=".onAICardReject"
+                                                        customData:poID="{ai>ID}"
+                                                        class="sapUiTinyMarginEnd"
+                                                        visible="{= ${ai>approvalStatus} !== 'Rejected'}" />
+                                                <Button text="Details"
+                                                        icon="sap-icon://detail-view"
+                                                        press=".onAICardDetails"
+                                                        customData:poID="{ai>ID}" />
+                                            </HBox>
+                                        </f:Card.footer>
+                                    </f:Card>
+                                </f:GridListItem>
+                            </f:GridList>
+
+                            <!-- View More -->
+                            <HBox justifyContent="Center"
+                                  class="sapUiSmallMargin"
+                                  visible="{= ${ai>/totalCards} > ${ai>/visibleCards}}">
+                                <Button text="{= 'View More (' + (${ai>/totalCards} - ${ai>/visibleCards}) + ' remaining)'}"
+                                        type="Transparent"
+                                        icon="sap-icon://show"
+                                        press=".onViewMore" />
+                            </HBox>
+                        </Panel>
+
+                        <!-- Input row -->
+                        <HBox alignItems="Center" class="sapUiSmallMarginTop">
+                            <Input id="aiInput"
+                                   placeholder="Ask about purchase orders... e.g. 'Show urgent POs' or 'List pending approvals'"
+                                   width="100%"
+                                   submit=".onAISubmit"
+                                   class="sapUiSmallMarginEnd" />
+                            <Button id="aiSendBtn"
+                                    icon="sap-icon://paper-plane"
+                                    type="Emphasized"
+                                    press=".onAISubmit"
+                                    tooltip="Send" />
+                            <Button icon="sap-icon://delete"
+                                    press=".onClearChat"
+                                    tooltip="Clear chat"
+                                    class="sapUiTinyMarginBegin" />
+                        </HBox>
+
+                        <!-- Quick prompts -->
+                        <HBox class="sapUiSmallMarginTop" wrap="Wrap">
+                            <Button text="🚨 Urgent POs" press=".onQuickPrompt" customData:prompt="Show urgent purchase orders near expiry"
+                                    type="Transparent" class="sapUiTinyMarginEnd sapUiTinyMarginBottom" />
+                            <Button text="⏳ Pending Approval" press=".onQuickPrompt" customData:prompt="Show all pending approval purchase orders"
+                                    type="Transparent" class="sapUiTinyMarginEnd sapUiTinyMarginBottom" />
+                            <Button text="💰 High Value" press=".onQuickPrompt" customData:prompt="Show high value purchase orders above 20000"
+                                    type="Transparent" class="sapUiTinyMarginEnd sapUiTinyMarginBottom" />
+                            <Button text="✅ Approved" press=".onQuickPrompt" customData:prompt="Show approved purchase orders"
+                                    type="Transparent" class="sapUiTinyMarginEnd sapUiTinyMarginBottom" />
+                            <Button text="❌ Rejected" press=".onQuickPrompt" customData:prompt="Show rejected purchase orders"
+                                    type="Transparent" class="sapUiTinyMarginBottom" />
+                        </HBox>
+                    </VBox>
+                </Panel>
+
+            </l:VerticalLayout>
+        </content>
+    </Page>
+
+    <!-- Approve Dialog -->
+    <Dialog id="approveDialog" title="Approve Purchase Order" type="Message">
+        <content>
+            <VBox class="sapUiSmallMargin">
+                <Label text="Comment (optional)" />
+                <TextArea id="approveComment" rows="3" width="100%" placeholder="Add approval comment..." />
+            </VBox>
+        </content>
+        <beginButton>
+            <Button text="Confirm Approval" type="Accept" press=".onConfirmApprove" />
+        </beginButton>
+        <endButton>
+            <Button text="Cancel" press=".onDialogClose" />
+        </endButton>
+    </Dialog>
+
+    <!-- Reject Dialog -->
+    <Dialog id="rejectDialog" title="Reject Purchase Order" type="Message" state="Error">
+        <content>
+            <VBox class="sapUiSmallMargin">
+                <Label text="Rejection Reason" />
+                <TextArea id="rejectReason" rows="3" width="100%" placeholder="Enter reason for rejection..." />
+            </VBox>
+        </content>
+        <beginButton>
+            <Button text="Confirm Rejection" type="Reject" press=".onConfirmReject" />
+        </beginButton>
+        <endButton>
+            <Button text="Cancel" press=".onDialogClose" />
+        </endButton>
+    </Dialog>
+
+    <!-- AI Insight Dialog -->
+    <Dialog id="insightDialog" title="🤖 AI Insights" contentWidth="35rem">
+        <content>
+            <VBox class="sapUiMediumMargin">
+                <HBox alignItems="Center" class="sapUiSmallMarginBottom">
+                    <core:Icon id="insightRiskIcon" src="sap-icon://status-critical"
+                               size="2rem" class="sapUiSmallMarginEnd" />
+                    <VBox>
+                        <Label text="Risk Level" design="Bold" />
+                        <ObjectStatus id="insightRiskStatus" text="" state="None" />
+                    </VBox>
+                </HBox>
+                <Label text="Insights" design="Bold" class="sapUiSmallMarginTop" />
+                <Text id="insightText" text="" wrapping="true" class="sapUiSmallMarginTop" />
+                <Label text="Recommendation" design="Bold" class="sapUiSmallMarginTop" />
+                <Text id="insightRecommendation" text="" wrapping="true" class="sapUiSmallMarginTop" />
+                <Label text="Suggested Action" design="Bold" class="sapUiSmallMarginTop" />
+                <ObjectStatus id="insightSuggestedAction" text="" state="Information"
+                              class="sapUiSmallMarginTop" />
+            </VBox>
+        </content>
+        <beginButton>
+            <Button id="insightActionBtn" text="Take Action" type="Emphasized" press=".onInsightAction" />
+        </beginButton>
+        <endButton>
+            <Button text="Close" press=".onDialogClose" />
+        </endButton>
+    </Dialog>
+
+</mvc:View>
