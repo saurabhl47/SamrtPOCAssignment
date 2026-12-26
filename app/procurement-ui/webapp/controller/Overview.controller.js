@@ -3,54 +3,186 @@ sap.ui.define([
     "sap/ui/model/Filter",
     "sap/ui/model/FilterOperator",
     "sap/m/MessageToast",
-    "sap/m/MessageBox"
-], function (Controller, Filter, FilterOperator, MessageToast, MessageBox) {
+    "sap/m/MessageBox",
+    "sap/m/VBox",
+    "sap/m/HBox",
+    "sap/m/Text",
+    "sap/m/Label",
+    "sap/m/Button",
+    "sap/m/ObjectStatus",
+    "sap/m/ObjectNumber",
+    "sap/m/Title",
+    "sap/m/Menu",
+    "sap/m/MenuItem",
+    "sap/m/MenuButton",
+    "sap/ui/core/CustomData"
+], function (Controller, Filter, FilterOperator, MessageToast, MessageBox,
+             VBox, HBox, Text, Label, Button, ObjectStatus, ObjectNumber,
+             Title, Menu, MenuItem, MenuButton, CustomData) {
     "use strict";
 
     return Controller.extend("smart.procurement.ui.controller.Overview", {
 
-        // ── Lifecycle ─────────────────────────────────────────────────────────
-
         onInit: function () {
             this._currentPoID = null;
             this._insightData = null;
-            this._aiVisibleCount = 3;
+            this._allAICards  = [];
 
-            // Greet the user
-            var oAI = this.getOwnerComponent().getModel("ai");
+            // Load PO cards after view is rendered
+            this.getView().attachAfterRendering(function () {
+                this._loadPOCards();
+            }.bind(this));
+
+            // Welcome message
             this._addAIMessage("ai", "👋 Hi! I'm your AI procurement assistant. Ask me about purchase orders, or use the quick prompts below.");
+        },
+
+        // ── Load PO cards into FlexBox ────────────────────────────────────────
+
+        _loadPOCards: function (aFilters) {
+            var oModel = this.getView().getModel();
+            var oFlexBox = this.byId("poCardGrid");
+            if (!oFlexBox) return;
+
+            var oBinding = oModel.bindList("/PurchaseOrders", null, [], aFilters || [], {
+                $expand: "supplier",
+                $top: 50
+            });
+
+            oBinding.requestContexts(0, 50).then(function (aContexts) {
+                oFlexBox.removeAllItems();
+                aContexts.forEach(function (oCtx) {
+                    var o = oCtx.getObject({ $expand: "supplier" });
+                    oFlexBox.addItem(this._createPOCard(o));
+                }.bind(this));
+            }.bind(this)).catch(function (err) {
+                MessageToast.show("Could not load POs: " + err.message);
+            });
+        },
+
+        _createPOCard: function (o) {
+            var that      = this;
+            var sSupplier = o.supplier ? o.supplier.supplierName : "No Supplier";
+            var sState    = o.approvalStatus === "Approved" ? "Success" :
+                            o.approvalStatus === "Rejected" ? "Error"   :
+                            o.approvalStatus === "Under Review" ? "Warning" : "None";
+            var sAmtState = (o.totalAmount > 50000) ? "Error" :
+                            (o.totalAmount > 20000) ? "Warning" : "Success";
+
+            // ── Menu ──────────────────────────────────────────────────────────
+            var oMenu = new Menu({
+                itemSelected: function (oEvt) {
+                    var sKey = oEvt.getParameter("item").data("key");
+                    that._currentPoID = o.ID;
+                    if      (sKey === "approve")  { that._openApproveDialog(); }
+                    else if (sKey === "reject")   { that._openRejectDialog();  }
+                    else if (sKey === "review")   { that._doReview();          }
+                    else if (sKey === "detail")   { that._navToDetail(o.ID);   }
+                    else if (sKey === "insights") { that._loadInsights(o.ID);  }
+                },
+                items: [
+                    new MenuItem({ icon: "sap-icon://accept",      text: "Approve",         key: "approve"   }).data("key","approve"),
+                    new MenuItem({ icon: "sap-icon://decline",     text: "Reject",          key: "reject"    }).data("key","reject"),
+                    new MenuItem({ icon: "sap-icon://pending",     text: "Send for Review", key: "review"    }).data("key","review"),
+                    new MenuItem({ icon: "sap-icon://detail-view", text: "View Details",    key: "detail"    }).data("key","detail"),
+                    new MenuItem({ icon: "sap-icon://lightbulb",   text: "AI Insights",     key: "insights"  }).data("key","insights")
+                ]
+            });
+
+            var oMenuBtn = new MenuButton({
+                icon: "sap-icon://overflow",
+                type: "Transparent",
+                tooltip: "More Actions",
+                menu: oMenu
+            });
+
+            // ── Card content ──────────────────────────────────────────────────
+            var oCard = new VBox({
+                width: "22rem",
+                items: [
+                    // Header row
+                    new HBox({ justifyContent: "SpaceBetween", alignItems: "Center",
+                        items: [
+                            new VBox({ items: [
+                                new Title({ text: o.poNumber, level: "H5" }),
+                                new Text({ text: sSupplier })
+                            ]}),
+                            new HBox({ items: [
+                                new ObjectStatus({ text: o.approvalStatus, state: sState }),
+                                oMenuBtn
+                            ]})
+                        ]
+                    }).addStyleClass("sapUiSmallMarginBottom"),
+
+                    // Fields
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Company Code", design: "Bold" }), new Text({ text: o.companyCode || "—" }) ]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Total Amount", design: "Bold" }),
+                                 new ObjectNumber({ number: o.totalAmount || 0, unit: o.currency, state: sAmtState }) ]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Delivery Date", design: "Bold" }), new Text({ text: o.deliveryDate || "—" }) ]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Status", design: "Bold" }),
+                                 new ObjectStatus({ text: o.status || "—",
+                                     state: o.status === "Open" ? "Information" : o.status === "Approved" ? "Success" : o.status === "Rejected" ? "Error" : "None"
+                                 })]
+                    }).addStyleClass("sapUiSmallMarginBottom"),
+
+                    // CTA Buttons
+                    new HBox({ justifyContent: "End",
+                        items: [
+                            new Button({ text: "Approve", type: "Accept", icon: "sap-icon://accept",
+                                visible: o.approvalStatus !== "Approved",
+                                press: function () { that._currentPoID = o.ID; that._openApproveDialog(); }
+                            }).addStyleClass("sapUiTinyMarginEnd"),
+                            new Button({ text: "Reject", type: "Reject", icon: "sap-icon://decline",
+                                visible: o.approvalStatus !== "Rejected",
+                                press: function () { that._currentPoID = o.ID; that._openRejectDialog(); }
+                            }).addStyleClass("sapUiTinyMarginEnd"),
+                            new Button({ text: "Details", icon: "sap-icon://detail-view",
+                                press: function () { that._navToDetail(o.ID); }
+                            })
+                        ]
+                    })
+                ]
+            }).addStyleClass("sapUiSmallMargin poCard");
+
+            return new sap.m.FlexItem({ content: oCard });
         },
 
         // ── Sync from S/4HANA ─────────────────────────────────────────────────
 
         onSyncFromS4: function () {
             var oModel = this.getView().getModel();
+            var that   = this;
             MessageBox.confirm("Sync Purchase Orders from S/4HANA?", {
                 onClose: function (sAction) {
                     if (sAction !== MessageBox.Action.OK) return;
-
                     MessageToast.show("Syncing from S/4HANA...");
-                    oModel.bindContext("/syncFromS4(...)").invoke()
-                        .then(function (oCtx) {
-                            var oResult = oCtx.getBoundContext().getObject();
-                            MessageBox.success(oResult.message || "Sync complete.");
-                            oModel.refresh();
-                        })
-                        .catch(function (oErr) {
-                            MessageBox.error("Sync failed: " + (oErr.message || "Unknown error.") +
-                                "\n\nMake sure your S/4HANA credentials are configured in .env or package.json.");
-                        });
+                    var oCtx = oModel.bindContext("/syncFromS4(...)");
+                    oCtx.invoke().then(function () {
+                        var oResult = oCtx.getBoundContext().getObject();
+                        MessageBox.success(oResult.message || "Sync complete.");
+                        that._loadPOCards();
+                    }).catch(function (oErr) {
+                        MessageBox.error("Sync failed: " + (oErr.message || "Unknown error."));
+                    });
                 }
             });
         },
-
-        // ── Create PO ─────────────────────────────────────────────────────────
 
         onCreatePO: function () {
             this.getOwnerComponent().getRouter().navTo("detail", { poID: "new" });
         },
 
-        // ── View toggle (cards / table) ───────────────────────────────────────
+        // ── View toggle ───────────────────────────────────────────────────────
 
         onViewToggle: function (oEvent) {
             var sKey = oEvent.getParameter("item").getKey();
@@ -60,14 +192,8 @@ sap.ui.define([
 
         // ── Search & Filter ───────────────────────────────────────────────────
 
-        onSearch: function (oEvent) {
-            this._applyFilters();
-        },
-
-        onStatusFilter: function () {
-            this._applyFilters();
-        },
-
+        onSearch: function () { this._applyFilters(); },
+        onStatusFilter: function () { this._applyFilters(); },
         onClearFilters: function () {
             this.byId("searchField").setValue("");
             this.byId("statusFilter").setSelectedKey("");
@@ -83,187 +209,119 @@ sap.ui.define([
                 aFilters.push(new Filter({
                     filters: [
                         new Filter("poNumber", FilterOperator.Contains, sSearch),
-                        new Filter("supplier/supplierName", FilterOperator.Contains, sSearch),
                         new Filter("companyCode", FilterOperator.Contains, sSearch)
                     ],
                     and: false
                 }));
             }
-
             if (sStatus) {
                 aFilters.push(new Filter("approvalStatus", FilterOperator.EQ, sStatus));
             }
 
-            var oFinalFilter = aFilters.length ? new Filter({ filters: aFilters, and: true }) : null;
+            var oFinal = aFilters.length ? new Filter({ filters: aFilters, and: true }) : null;
+            this._loadPOCards(oFinal ? [oFinal] : []);
 
-            var oGrid = this.byId("poCardGrid");
+            // Also filter table
             var oTable = this.byId("poTable");
-            if (oGrid.getBinding("items")) oGrid.getBinding("items").filter(oFinalFilter ? [oFinalFilter] : []);
-            if (oTable.getBinding("items")) oTable.getBinding("items").filter(oFinalFilter ? [oFinalFilter] : []);
-        },
-
-        // ── 3-dot menu ────────────────────────────────────────────────────────
-
-        onMenuAction: function (oEvent) {
-            var oItem = oEvent.getParameter("item");
-            var sKey = oItem.getKey();
-            var sPoID = oItem.data("key");
-
-            if (!sPoID) {
-                // Try from the item's parent binding context
-                var oCtx = oEvent.getSource().getBindingContext();
-                sPoID = oCtx ? oCtx.getProperty("ID") : null;
-            }
-
-            this._currentPoID = sPoID;
-
-            switch (sKey) {
-                case "approve":  this._openApproveDialog(); break;
-                case "reject":   this._openRejectDialog();  break;
-                case "review":   this._doReview();          break;
-                case "detail":   this._navToDetail(sPoID);  break;
-                case "insights": this._loadInsights(sPoID); break;
+            if (oTable.getBinding("items")) {
+                oTable.getBinding("items").filter(oFinal ? [oFinal] : []);
             }
         },
 
-        // ── Direct CTA buttons ────────────────────────────────────────────────
+        // ── CTA direct buttons ────────────────────────────────────────────────
 
         onApproveDirect: function (oEvent) {
             this._currentPoID = oEvent.getSource().data("poID");
             this._openApproveDialog();
         },
-
         onRejectDirect: function (oEvent) {
             this._currentPoID = oEvent.getSource().data("poID");
             this._openRejectDialog();
         },
-
         onViewDetails: function (oEvent) {
-            var sPoID = oEvent.getSource().data("poID");
-            this._navToDetail(sPoID);
+            this._navToDetail(oEvent.getSource().data("poID"));
         },
-
         onTableRowPress: function (oEvent) {
-            var oCtx = oEvent.getSource().getBindingContext();
-            this._navToDetail(oCtx.getProperty("ID"));
+            this._navToDetail(oEvent.getSource().getBindingContext().getProperty("ID"));
         },
 
-        // ── Approve flow ──────────────────────────────────────────────────────
+        // ── Approve / Reject / Review ─────────────────────────────────────────
 
         _openApproveDialog: function () {
             this.byId("approveComment").setValue("");
             this.byId("approveDialog").open();
         },
-
         onConfirmApprove: function () {
             var sComment = this.byId("approveComment").getValue();
             this.byId("approveDialog").close();
             this._callAction("approvePO", { poID: this._currentPoID, comment: sComment }, "Approved");
         },
-
-        // ── Reject flow ───────────────────────────────────────────────────────
-
         _openRejectDialog: function () {
             this.byId("rejectReason").setValue("");
             this.byId("rejectDialog").open();
         },
-
         onConfirmReject: function () {
             var sReason = this.byId("rejectReason").getValue();
-            if (!sReason.trim()) {
-                MessageToast.show("Please enter a rejection reason.");
-                return;
-            }
+            if (!sReason.trim()) { MessageToast.show("Please enter a reason."); return; }
             this.byId("rejectDialog").close();
             this._callAction("rejectPO", { poID: this._currentPoID, reason: sReason }, "Rejected");
         },
-
-        // ── Review flow ───────────────────────────────────────────────────────
-
         _doReview: function () {
             this._callAction("reviewPO", { poID: this._currentPoID, comment: "Sent for review" }, "Under Review");
         },
 
-        // ── Shared action caller ──────────────────────────────────────────────
-
-        _callAction: function (sAction, oParams, sExpectedStatus) {
+        _callAction: function (sAction, oParams, sStatus) {
             var oModel = this.getView().getModel();
             var that   = this;
-
-            var oContext = oModel.bindContext("/" + sAction + "(...)");
-            Object.keys(oParams).forEach(function (k) {
-                oContext.setParameter(k, oParams[k]);
+            var oCtx   = oModel.bindContext("/" + sAction + "(...)");
+            Object.keys(oParams).forEach(function (k) { oCtx.setParameter(k, oParams[k]); });
+            oCtx.invoke().then(function () {
+                var oResult = oCtx.getBoundContext().getObject();
+                if (oResult.success) {
+                    MessageToast.show(oResult.message);
+                    that._addAIMessage("ai", "✅ " + oResult.message);
+                    that._loadPOCards();
+                } else {
+                    MessageBox.warning(oResult.message);
+                }
+            }).catch(function (oErr) {
+                MessageBox.error("Action failed: " + (oErr.message || "Unknown error."));
             });
-
-            oContext.invoke()
-                .then(function () {
-                    var oResult = oContext.getBoundContext().getObject();
-                    if (oResult.success) {
-                        MessageToast.show(oResult.message);
-                        oModel.refresh();
-                        that._addAIMessage("ai", "✅ " + oResult.message);
-                        // Refresh AI cards if any
-                        that._refreshAICards(sExpectedStatus);
-                    } else {
-                        MessageBox.warning(oResult.message);
-                    }
-                })
-                .catch(function (oErr) {
-                    MessageBox.error("Action failed: " + (oErr.message || "Unknown error."));
-                });
         },
 
-        // ── AI Insight Dialog ─────────────────────────────────────────────────
+        onDialogClose: function (oEvent) { oEvent.getSource().getParent().close(); },
+
+        // ── AI Insights ───────────────────────────────────────────────────────
 
         _loadInsights: function (sPoID) {
             var oModel = this.getView().getModel();
             var that   = this;
-
-            var oCtx = oModel.bindContext("/getAIInsights(...)");
+            var oCtx   = oModel.bindContext("/getAIInsights(...)");
             oCtx.setParameter("poID", sPoID);
-
-            oCtx.invoke()
-                .then(function () {
-                    var oResult = oCtx.getBoundContext().getObject();
-                    that._insightData = { poID: sPoID, suggestedAction: oResult.suggestedAction };
-
-                    that.byId("insightRiskStatus").setText(oResult.riskLevel);
-                    that.byId("insightRiskStatus").setState(
-                        oResult.riskLevel === "High"   ? "Error"   :
-                        oResult.riskLevel === "Medium" ? "Warning" : "Success"
-                    );
-                    that.byId("insightText").setText(oResult.insights);
-                    that.byId("insightRecommendation").setText(oResult.recommendation);
-                    that.byId("insightSuggestedAction").setText(oResult.suggestedAction);
-                    that.byId("insightSuggestedAction").setState(
-                        oResult.suggestedAction === "Approve" ? "Success" :
-                        oResult.suggestedAction === "Review"  ? "Warning" : "Error"
-                    );
-                    that.byId("insightActionBtn").setText(oResult.suggestedAction);
-                    that.byId("insightDialog").open();
-
-                    that._addAIMessage("ai",
-                        `🔍 Insights for PO: ${oResult.insights} Risk: ${oResult.riskLevel}. ${oResult.recommendation}`
-                    );
-                })
-                .catch(function (oErr) {
-                    MessageBox.error("Could not load AI insights: " + (oErr.message || "Unknown error."));
-                });
+            oCtx.invoke().then(function () {
+                var o = oCtx.getBoundContext().getObject();
+                that._insightData = { poID: sPoID, suggestedAction: o.suggestedAction };
+                that.byId("insightRiskStatus").setText(o.riskLevel);
+                that.byId("insightRiskStatus").setState(o.riskLevel === "High" ? "Error" : o.riskLevel === "Medium" ? "Warning" : "Success");
+                that.byId("insightText").setText(o.insights);
+                that.byId("insightRecommendation").setText(o.recommendation);
+                that.byId("insightSuggestedAction").setText(o.suggestedAction);
+                that.byId("insightActionBtn").setText(o.suggestedAction);
+                that.byId("insightDialog").open();
+                that._addAIMessage("ai", "🔍 " + o.insights + " Risk: " + o.riskLevel + ". " + o.recommendation);
+            }).catch(function (oErr) {
+                MessageBox.error("Could not load AI insights: " + (oErr.message || "Unknown."));
+            });
         },
 
         onInsightAction: function () {
             this.byId("insightDialog").close();
             if (!this._insightData) return;
             this._currentPoID = this._insightData.poID;
-
             var sAction = this._insightData.suggestedAction;
             if (sAction === "Approve") this._openApproveDialog();
             else if (sAction === "Reject") this._openRejectDialog();
             else this._doReview();
-        },
-
-        onDialogClose: function (oEvent) {
-            oEvent.getSource().getParent().close();
         },
 
         // ── Navigation ────────────────────────────────────────────────────────
@@ -278,7 +336,6 @@ sap.ui.define([
             var oInput = this.byId("aiInput");
             var sText  = oInput.getValue().trim();
             if (!sText) return;
-
             oInput.setValue("");
             this._addAIMessage("user", sText);
             this._processAIQuery(sText);
@@ -293,201 +350,181 @@ sap.ui.define([
         onClearChat: function () {
             this.getOwnerComponent().getModel("ai").setProperty("/messages", []);
             this.getOwnerComponent().getModel("ai").setProperty("/cards", []);
+            this.byId("aiCardGrid").removeAllItems();
             this._addAIMessage("ai", "Chat cleared. How can I help you with purchase orders?");
         },
 
         onViewMore: function () {
-            var oAI = this.getOwnerComponent().getModel("ai");
-            var iCurrent  = oAI.getProperty("/visibleCards");
-            var iTotal    = oAI.getProperty("/totalCards");
-            var iNext     = Math.min(iCurrent + 3, iTotal);
-            var aAllCards = this._allAICards || [];
-
-            oAI.setProperty("/cards", aAllCards.slice(0, iNext));
+            var oAI      = this.getOwnerComponent().getModel("ai");
+            var iCurrent = oAI.getProperty("/visibleCards");
+            var iNext    = Math.min(iCurrent + 3, this._allAICards.length);
+            var aMore    = this._allAICards.slice(iCurrent, iNext);
+            var oFlexBox = this.byId("aiCardGrid");
+            aMore.forEach(function (o) { oFlexBox.addItem(this._createAICard(o)); }.bind(this));
             oAI.setProperty("/visibleCards", iNext);
         },
-
-        onAICardApprove: function (oEvent) {
-            this._currentPoID = oEvent.getSource().data("poID");
-            this._openApproveDialog();
-        },
-
-        onAICardReject: function (oEvent) {
-            this._currentPoID = oEvent.getSource().data("poID");
-            this._openRejectDialog();
-        },
-
-        onAICardDetails: function (oEvent) {
-            this._navToDetail(oEvent.getSource().data("poID"));
-        },
-
-        // ── AI query processor ────────────────────────────────────────────────
 
         _processAIQuery: function (sQuery) {
             var that   = this;
             var oModel = this.getView().getModel();
             var oAI    = this.getOwnerComponent().getModel("ai");
 
-            oAI.setProperty("/isLoading", true);
             this._addAIMessage("ai", "🔄 Analyzing your request...");
 
-            // Parse intent from the query string
-            var intent = this._parseIntent(sQuery);
-
-            // Build OData filter
+            var intent   = this._parseIntent(sQuery);
             var aFilters = this._buildFiltersFromIntent(intent);
 
-            var oBinding = oModel.bindList("/PurchaseOrders", null, [], aFilters, {
-                $expand: "supplier",
-                $top: 20
-            });
-
-            oBinding.requestContexts(0, 20).then(function (aContexts) {
-                oAI.setProperty("/isLoading", false);
+            oModel.bindList("/PurchaseOrders", null, [], aFilters, {
+                $expand: "supplier", $top: 20
+            }).requestContexts(0, 20).then(function (aContexts) {
+                var oFlexBox = that.byId("aiCardGrid");
+                oFlexBox.removeAllItems();
 
                 if (!aContexts.length) {
-                    that._addAIMessage("ai", "🔍 No purchase orders found matching your query. Try different criteria.");
-                    oAI.setProperty("/cards", []);
+                    that._replaceLastAIMessage("🔍 No purchase orders found matching your query.");
                     oAI.setProperty("/totalCards", 0);
+                    oAI.setProperty("/visibleCards", 0);
                     return;
                 }
 
-                // Enrich cards with AI insight data (rule-based)
                 var aCards = aContexts.map(function (oCtx) {
-                    var o = oCtx.getObject({ $expand: "supplier" });
-                    var insight = that._quickInsight(o);
-                    return {
-                        ID:            o.ID,
-                        poNumber:      o.poNumber,
-                        supplierName:  o.supplier ? o.supplier.supplierName : "—",
-                        companyCode:   o.companyCode,
-                        totalAmount:   o.totalAmount,
-                        currency:      o.currency,
-                        deliveryDate:  o.deliveryDate,
-                        approvalStatus: o.approvalStatus,
-                        status:        o.status,
-                        statusState:   insight.statusState,
-                        riskLevel:     insight.riskLevel,
-                        riskIcon:      insight.riskIcon,
-                        amountState:   insight.amountState,
-                        recommendation: insight.recommendation
-                    };
+                    return oCtx.getObject({ $expand: "supplier" });
                 });
 
                 that._allAICards = aCards;
-                that._aiVisibleCount = 3;
-                oAI.setProperty("/cards", aCards.slice(0, 3));
+                var iShow = Math.min(3, aCards.length);
+                aCards.slice(0, iShow).forEach(function (o) {
+                    oFlexBox.addItem(that._createAICard(o));
+                });
                 oAI.setProperty("/totalCards", aCards.length);
-                oAI.setProperty("/visibleCards", 3);
+                oAI.setProperty("/visibleCards", iShow);
 
                 var sReply = that._buildAIReply(intent, aCards);
-                // Replace the "Analyzing..." message
-                var aMessages = oAI.getProperty("/messages");
-                aMessages[aMessages.length - 1] = { role: "ai", text: sReply, time: that._now() };
-                oAI.setProperty("/messages", aMessages.slice());
+                that._replaceLastAIMessage(sReply);
 
             }).catch(function (oErr) {
-                oAI.setProperty("/isLoading", false);
-                that._addAIMessage("ai", "⚠️ Could not retrieve POs: " + (oErr.message || "Unknown error."));
+                that._replaceLastAIMessage("⚠️ Could not retrieve POs: " + (oErr.message || "Unknown error."));
             });
         },
 
-        _parseIntent: function (sQuery) {
-            var q = sQuery.toLowerCase();
+        _createAICard: function (o) {
+            var that      = this;
+            var sSupplier = o.supplier ? o.supplier.supplierName : "No Supplier";
+            var insight   = this._quickInsight(o);
+
+            var oCard = new VBox({
+                width: "22rem",
+                items: [
+                    new HBox({ justifyContent: "SpaceBetween", alignItems: "Center",
+                        items: [
+                            new VBox({ items: [
+                                new Title({ text: o.poNumber, level: "H5" }),
+                                new Text({ text: sSupplier })
+                            ]}),
+                            new ObjectStatus({ text: o.approvalStatus,
+                                state: o.approvalStatus === "Approved" ? "Success" : o.approvalStatus === "Rejected" ? "Error" : "None"
+                            })
+                        ]
+                    }).addStyleClass("sapUiSmallMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Amount", design: "Bold" }),
+                                 new ObjectNumber({ number: o.totalAmount || 0, unit: o.currency, state: insight.amountState }) ]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Delivery", design: "Bold" }), new Text({ text: o.deliveryDate || "—" }) ]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "SpaceBetween",
+                        items: [ new Label({ text: "Risk", design: "Bold" }),
+                                 new ObjectStatus({ text: insight.riskLevel,
+                                     state: insight.riskLevel === "High" ? "Error" : insight.riskLevel === "Medium" ? "Warning" : "Success"
+                                 })]
+                    }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new Text({ text: "💡 " + insight.recommendation, wrapping: true }).addStyleClass("sapUiTinyMarginBottom"),
+
+                    new HBox({ justifyContent: "End",
+                        items: [
+                            new Button({ text: "Approve", type: "Accept", icon: "sap-icon://accept",
+                                visible: o.approvalStatus !== "Approved",
+                                press: function () { that._currentPoID = o.ID; that._openApproveDialog(); }
+                            }).addStyleClass("sapUiTinyMarginEnd"),
+                            new Button({ text: "Reject", type: "Reject", icon: "sap-icon://decline",
+                                visible: o.approvalStatus !== "Rejected",
+                                press: function () { that._currentPoID = o.ID; that._openRejectDialog(); }
+                            }).addStyleClass("sapUiTinyMarginEnd"),
+                            new Button({ text: "Details", icon: "sap-icon://detail-view",
+                                press: function () { that._navToDetail(o.ID); }
+                            })
+                        ]
+                    })
+                ]
+            }).addStyleClass("sapUiSmallMargin aiPoCard");
+
+            return new sap.m.FlexItem({ content: oCard });
+        },
+
+        _parseIntent: function (q) {
             return {
                 urgent:    /urgent|expir|overdue|near|7 day|week/i.test(q),
                 pending:   /pending|not.?approv|waiting|open/i.test(q),
                 approved:  /approv/i.test(q) && !/not.?approv/i.test(q),
                 rejected:  /reject/i.test(q),
                 review:    /review/i.test(q),
-                highValue: /high.?value|expensive|above|>|greater|20000|50000/i.test(q),
-                raw:       sQuery
+                highValue: /high.?value|expensive|above|20000|50000/i.test(q)
             };
         },
 
         _buildFiltersFromIntent: function (intent) {
-            var aFilters = [];
-
-            if (intent.pending && !intent.approved && !intent.rejected) {
-                aFilters.push(new Filter("approvalStatus", FilterOperator.EQ, "Pending"));
-            }
-            if (intent.approved && !intent.pending) {
-                aFilters.push(new Filter("approvalStatus", FilterOperator.EQ, "Approved"));
-            }
-            if (intent.rejected) {
-                aFilters.push(new Filter("approvalStatus", FilterOperator.EQ, "Rejected"));
-            }
-            if (intent.review) {
-                aFilters.push(new Filter("approvalStatus", FilterOperator.EQ, "Under Review"));
-            }
-            if (intent.highValue) {
-                aFilters.push(new Filter("totalAmount", FilterOperator.GT, 20000));
-            }
-            // "urgent" = filter client-side after fetch since it involves date math
-            return aFilters;
+            var aF = [];
+            if (intent.pending && !intent.approved && !intent.rejected)
+                aF.push(new Filter("approvalStatus", FilterOperator.EQ, "Pending"));
+            if (intent.approved && !intent.pending)
+                aF.push(new Filter("approvalStatus", FilterOperator.EQ, "Approved"));
+            if (intent.rejected)
+                aF.push(new Filter("approvalStatus", FilterOperator.EQ, "Rejected"));
+            if (intent.review)
+                aF.push(new Filter("approvalStatus", FilterOperator.EQ, "Under Review"));
+            if (intent.highValue)
+                aF.push(new Filter("totalAmount", FilterOperator.GT, 20000));
+            return aF;
         },
 
         _quickInsight: function (o) {
-            var today = new Date();
-            var delivery = o.deliveryDate ? new Date(o.deliveryDate) : null;
-            var days = delivery ? Math.ceil((delivery - today) / 86400000) : null;
+            var today  = new Date();
+            var deliv  = o.deliveryDate ? new Date(o.deliveryDate) : null;
+            var days   = deliv ? Math.ceil((deliv - today) / 86400000) : null;
+            var risk   = "Low"; var rec = "Proceed with approval."; var amt = "Success";
 
-            var riskLevel    = "Low";
-            var recommendation = "Proceed with approval.";
-            var riskIcon     = "sap-icon://status-positive";
-            var amountState  = "Success";
+            if (o.totalAmount > 50000)      { risk = "High";   rec = "Escalate for senior approval."; amt = "Error"; }
+            else if (o.totalAmount > 20000) { risk = "Medium"; rec = "Verify supplier terms."; amt = "Warning"; }
 
-            if (o.totalAmount > 50000) { riskLevel = "High"; riskIcon = "sap-icon://status-critical"; amountState = "Error"; recommendation = "Escalate for senior approval."; }
-            else if (o.totalAmount > 20000) { riskLevel = "Medium"; riskIcon = "sap-icon://status-in-process"; amountState = "Warning"; recommendation = "Verify supplier terms."; }
+            if (days !== null && days < 7)  { risk = risk === "Low" ? "Medium" : "High"; rec = "Urgent: delivery in " + days + " day(s)."; }
 
-            if (days !== null && days < 7) {
-                riskLevel = riskLevel === "Low" ? "Medium" : "High";
-                riskIcon = "sap-icon://status-critical";
-                recommendation = "Urgent: delivery in " + days + " day(s). Expedite approval.";
-            }
-
-            var statusState = o.approvalStatus === "Approved" ? "Success" :
-                              o.approvalStatus === "Rejected" ? "Error"   :
-                              o.approvalStatus === "Under Review" ? "Warning" : "None";
-
-            return { riskLevel, riskIcon, amountState, recommendation, statusState };
+            return { riskLevel: risk, recommendation: rec, amountState: amt };
         },
 
         _buildAIReply: function (intent, aCards) {
-            var iCount = aCards.length;
-            var high   = aCards.filter(function (c) { return c.riskLevel === "High"; }).length;
-            var medium = aCards.filter(function (c) { return c.riskLevel === "Medium"; }).length;
-
-            var sBase = "Found **" + iCount + "** purchase order(s) matching your query.";
-            if (high) sBase += " ⚠️ " + high + " high-risk PO(s) need immediate attention.";
-            if (medium) sBase += " " + medium + " medium-risk PO(s) require review.";
-
-            if (intent.urgent) sBase += " Delivery dates are critical — please action these promptly.";
-            if (intent.highValue) sBase += " These are high-value orders; escalation may be required.";
-
-            return sBase + (iCount > 3 ? " Showing first 3 — click **View More** to see the rest." : "");
+            var high   = aCards.filter(function (c) { return this._quickInsight(c).riskLevel === "High"; }.bind(this)).length;
+            var msg    = "Found " + aCards.length + " purchase order(s).";
+            if (high)  msg += " ⚠️ " + high + " high-risk PO(s) need immediate attention.";
+            if (aCards.length > 3) msg += " Showing first 3 — click View More to see the rest.";
+            return msg;
         },
-
-        _refreshAICards: function (sNewStatus) {
-            if (!this._allAICards) return;
-            var oAI = this.getOwnerComponent().getModel("ai");
-            // Update status in cached cards
-            this._allAICards.forEach(function (c) {
-                if (c.ID === this._currentPoID) {
-                    c.approvalStatus = sNewStatus;
-                    c.statusState = sNewStatus === "Approved" ? "Success" : sNewStatus === "Rejected" ? "Error" : "Warning";
-                }
-            }.bind(this));
-            oAI.setProperty("/cards", this._allAICards.slice(0, oAI.getProperty("/visibleCards")));
-        },
-
-        // ── Helpers ───────────────────────────────────────────────────────────
 
         _addAIMessage: function (sRole, sText) {
             var oAI = this.getOwnerComponent().getModel("ai");
-            var aMessages = oAI.getProperty("/messages");
-            aMessages.push({ role: sRole, text: sText, time: this._now() });
-            oAI.setProperty("/messages", aMessages.slice());
+            var aM  = oAI.getProperty("/messages");
+            aM.push({ role: sRole, text: sText, time: this._now() });
+            oAI.setProperty("/messages", aM.slice());
+        },
+
+        _replaceLastAIMessage: function (sText) {
+            var oAI = this.getOwnerComponent().getModel("ai");
+            var aM  = oAI.getProperty("/messages");
+            if (aM.length) { aM[aM.length - 1].text = sText; oAI.setProperty("/messages", aM.slice()); }
         },
 
         _now: function () {
