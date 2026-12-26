@@ -80,36 +80,25 @@ sap.ui.define([
         // ── AI Insights ───────────────────────────────────────────────────────
 
         onGetInsights: function () {
-            var oModel = this.getView().getModel();
-            var that   = this;
-
-            var oCtx = oModel.bindContext("/getAIInsights(...)");
-            oCtx.setParameter("poID", this._poID);
-
-            oCtx.invoke()
-                .then(function () {
-                    var o = oCtx.getBoundContext().getObject();
-                    that._insightAction = o.suggestedAction;
-
-                    that.byId("detailRiskStatus").setText(o.riskLevel);
-                    that.byId("detailRiskStatus").setState(
-                        o.riskLevel === "High" ? "Error" : o.riskLevel === "Medium" ? "Warning" : "Success"
-                    );
-                    that.byId("detailInsightText").setText(o.insights);
-                    that.byId("detailRecommendation").setText(o.recommendation);
-                    that.byId("detailInsightActionBtn").setText(o.suggestedAction);
-                    that.byId("detailInsightActionBtn").setType(
-                        o.suggestedAction === "Approve" ? "Accept" :
-                        o.suggestedAction === "Reject"  ? "Reject" : "Emphasized"
-                    );
-
-                    that.byId("aiSection").setVisible(true);
-                    // Scroll to AI section
-                    that.byId("detailPage").scrollToSection(that.byId("aiSection").getId());
-                })
-                .catch(function (oErr) {
-                    MessageBox.error("Could not load AI insights: " + (oErr.message || "Unknown."));
-                });
+            var that = this;
+            fetch("/procurement/getAIInsights", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ poID: this._poID })
+            }).then(function (r) { return r.json(); })
+            .then(function (o) {
+                that._insightAction = o.suggestedAction;
+                that.byId("detailRiskStatus").setText(o.riskLevel);
+                that.byId("detailRiskStatus").setState(o.riskLevel === "High" ? "Error" : o.riskLevel === "Medium" ? "Warning" : "Success");
+                that.byId("detailInsightText").setText(o.insights);
+                that.byId("detailRecommendation").setText(o.recommendation);
+                that.byId("detailInsightActionBtn").setText(o.suggestedAction);
+                that.byId("detailInsightActionBtn").setType(o.suggestedAction === "Approve" ? "Accept" : o.suggestedAction === "Reject" ? "Reject" : "Emphasized");
+                that.byId("aiSection").setVisible(true);
+                that.byId("detailPage").scrollToSection(that.byId("aiSection").getId());
+            }).catch(function (e) {
+                MessageBox.error("Could not load AI insights: " + e.message);
+            });
         },
 
         onInsightAction: function () {
@@ -121,25 +110,23 @@ sap.ui.define([
         // ── Shared action caller ──────────────────────────────────────────────
 
         _callAction: function (sAction, oParams) {
-            var oModel = this.getView().getModel();
-            var that   = this;
-
-            var oCtx = oModel.bindContext("/" + sAction + "(...)");
-            Object.keys(oParams).forEach(function (k) { oCtx.setParameter(k, oParams[k]); });
-
-            oCtx.invoke()
-                .then(function () {
-                    var oResult = oCtx.getBoundContext().getObject();
-                    if (oResult.success) {
-                        MessageToast.show(oResult.message);
-                        that.getView().getElementBinding().refresh();
-                    } else {
-                        MessageBox.warning(oResult.message);
-                    }
-                })
-                .catch(function (oErr) {
-                    MessageBox.error("Action failed: " + (oErr.message || "Unknown error."));
-                });
+            var that = this;
+            fetch("/procurement/" + sAction, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(oParams)
+            }).then(function (r) { return r.json(); })
+            .then(function (o) {
+                if (o.success) {
+                    MessageToast.show(o.message);
+                    // Reload the page binding
+                    that.getView().getElementBinding().refresh();
+                } else {
+                    MessageBox.warning(o.message || "Action could not be completed.");
+                }
+            }).catch(function (e) {
+                MessageBox.error("Action failed: " + e.message);
+            });
         },
 
         // ── Navigation ────────────────────────────────────────────────────────

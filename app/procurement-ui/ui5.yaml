@@ -19,3 +19,6 @@ server:
       afterMiddleware: compression
       configuration:
         baseUri: "http://localhost:4004/procurement"
+        strictSSL: false
+        httpHeaders:
+          cache-control: "no-cache"
