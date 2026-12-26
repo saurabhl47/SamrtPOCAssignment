@@ -30,7 +30,7 @@
           "credentials": {
             "url": "https://sandbox.api.sap.com/s4hanacloud/sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001",
             "headers": {
-              "APIKey": "<YOUR_SAP_API_BUSINESS_HUB_KEY_HERE>"
+              "apikey": "<YOUR_SAP_API_BUSINESS_HUB_KEY_HERE>"
             }
           }
         }

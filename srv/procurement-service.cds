@@ -5,27 +5,27 @@ service ProcurementService @(path: '/procurement') {
 
     // ── Local HANA entities — full CRUD ──────────────────────────────────────
 
-    entity Suppliers        as projection on db.Suppliers;
-
-    entity PurchaseOrders   as projection on db.PurchaseOrders;
-
+    entity Suppliers          as projection on db.Suppliers;
+    entity PurchaseOrders     as projection on db.PurchaseOrders;
     entity PurchaseOrderItems as projection on db.PurchaseOrderItems;
-
 
     // ── Remote S/4HANA pass-through (read-only) ───────────────────────────────
 
     @readonly
     entity S4PurchaseOrders as projection on S4.PurchaseOrder {
         PurchaseOrder,
-        CompanyCode,
         PurchaseOrderType,
+        CompanyCode,
+        PurchasingOrganization,
+        PurchasingGroup,
         Supplier,
         PurchaseOrderDate,
         ValidityStartDate,
         ValidityEndDate,
         DocumentCurrency,
-        PurchaseOrderStatus,
-        OverallSDProcessStatus
+        PurchasingProcessingStatus,
+        PurchaseOrderDeletionCode,
+        ReleaseIsNotCompleted
     };
 
     @readonly
@@ -34,12 +34,15 @@ service ProcurementService @(path: '/procurement') {
         PurchaseOrderItem,
         Material,
         PurchaseOrderItemText,
+        CompanyCode,
+        Plant,
         OrderQuantity,
-        OrderQuantityUnit,
+        PurchaseOrderQuantityUnit,
         NetPriceAmount,
-        NetPriceCurrency
+        NetAmount,
+        DocumentCurrency,
+        IsCompletelyDelivered
     };
-
 
     // ── Sync action ───────────────────────────────────────────────────────────
 
@@ -54,8 +57,7 @@ service ProcurementService @(path: '/procurement') {
         message         : String;
     };
 
-
-    // ── Approval / Rejection actions ─────────────────────────────────────────
+    // ── Approval actions ──────────────────────────────────────────────────────
 
     action approvePO(
         poID    : UUID,
@@ -67,8 +69,8 @@ service ProcurementService @(path: '/procurement') {
     };
 
     action rejectPO(
-        poID    : UUID,
-        reason  : String(500)
+        poID   : UUID,
+        reason : String(500)
     ) returns {
         success : Boolean;
         message : String;
@@ -83,7 +85,6 @@ service ProcurementService @(path: '/procurement') {
         message : String;
         status  : String;
     };
-
 
     // ── AI insight action ─────────────────────────────────────────────────────
 

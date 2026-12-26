@@ -224,7 +224,8 @@ export default class ProcurementService extends cds.ApplicationService {
         let poQuery = SELECT.from(S4PO)
             .columns('PurchaseOrder', 'CompanyCode', 'Supplier', 'PurchaseOrderDate',
                      'ValidityStartDate', 'ValidityEndDate', 'DocumentCurrency',
-                     'PurchaseOrderStatus', 'OverallSDProcessStatus')
+                     'PurchasingProcessingStatus', 'PurchaseOrderDeletionCode',
+                     'ReleaseIsNotCompleted')
             .limit(maxRecords);
 
         if (companyCode) poQuery = poQuery.where({ CompanyCode: companyCode });
@@ -250,8 +251,8 @@ export default class ProcurementService extends cds.ApplicationService {
             s4Items = await s4.run(
                 SELECT.from(S4Item)
                     .columns('PurchaseOrder', 'PurchaseOrderItem', 'Material',
-                             'PurchaseOrderItemText', 'OrderQuantity', 'OrderQuantityUnit',
-                             'NetPriceAmount', 'NetPriceCurrency')
+                             'PurchaseOrderItemText', 'OrderQuantity', 'PurchaseOrderQuantityUnit',
+                             'NetPriceAmount', 'NetAmount', 'DocumentCurrency')
                     .where({ PurchaseOrder: { in: poNumbers } })
             );
         } catch (err) {
@@ -296,8 +297,8 @@ export default class ProcurementService extends cds.ApplicationService {
                     documentDate:   s4po.PurchaseOrderDate,
                     validityDate:   s4po.ValidityEndDate || s4po.ValidityStartDate,
                     currency:       s4po.DocumentCurrency,
-                    status:         _mapPOStatus(s4po.PurchaseOrderStatus),
-                    approvalStatus: _mapApprovalStatus(s4po.OverallSDProcessStatus),
+                    status:         _mapPOStatus(s4po.PurchasingProcessingStatus, s4po.PurchaseOrderDeletionCode),
+                    approvalStatus: _mapApprovalStatus(s4po.PurchasingProcessingStatus, s4po.ReleaseIsNotCompleted),
                     supplier_ID:    supplierMap[s4po.Supplier] || null
                 };
 
@@ -325,9 +326,9 @@ export default class ProcurementService extends cds.ApplicationService {
                             material:    item.Material,
                             description: item.PurchaseOrderItemText,
                             quantity:    item.OrderQuantity,
-                            unit:        item.OrderQuantityUnit,
+                            unit:        item.PurchaseOrderQuantityUnit,
                             netPrice:    item.NetPriceAmount,
-                            currency:    item.NetPriceCurrency
+                            currency:    item.DocumentCurrency
                         };
                         if (existingItem) {
                             await db.run(UPDATE(PurchaseOrderItems).set(itemData).where({ ID: existingItem.ID }));
@@ -351,10 +352,13 @@ export default class ProcurementService extends cds.ApplicationService {
 
 // ── Status mapping helpers ────────────────────────────────────────────────────
 
-function _mapPOStatus(s) {
-    return ({ ' ': 'Open', 'A': 'Open', 'B': 'Blocked', 'Z': 'Closed' })[s] ?? 'Unknown';
+function _mapPOStatus(processingStatus, deletionCode) {
+    if (deletionCode && deletionCode !== '') return 'Closed';
+    // PurchasingProcessingStatus: '01'=Open, '02'=Released, '03'=Follow-on doc created, '04'=Closed
+    return ({ '01': 'Open', '02': 'Open', '03': 'In Progress', '04': 'Closed' })[processingStatus] ?? 'Open';
 }
 
-function _mapApprovalStatus(s) {
-    return ({ ' ': 'Pending', 'A': 'Pending', 'B': 'In Progress', 'C': 'Approved' })[s] ?? 'Pending';
+function _mapApprovalStatus(processingStatus, releaseNotCompleted) {
+    if (releaseNotCompleted === true) return 'Pending';
+    return ({ '01': 'Pending', '02': 'Approved', '03': 'Approved', '04': 'Approved' })[processingStatus] ?? 'Pending';
 }
